@@ -72,7 +72,30 @@ const ensurePosBootController = async () => {
 	});
 };
 
+// Frappe's workspace Shortcut block binds an anonymous $(window).resize handler
+// that reads $(".layout-main-section")[0].offsetWidth. Mounting POS replaces
+// the desk's .main-section content, so after visiting a workspace every window
+// resize on the POS throws "Cannot read properties of undefined (reading
+// 'offsetWidth')". The handler resolves the method on the prototype at call
+// time, so guarding the prototype also covers handlers that are already bound.
+const guardWorkspaceShortcutResize = () => {
+	const proto = frappe?.workspace_block?.blocks?.shortcut?.prototype;
+	if (!proto || proto.__posaResizeGuarded || typeof proto.remove_last_divider !== "function") {
+		return;
+	}
+	const original = proto.remove_last_divider;
+	proto.remove_last_divider = function (...args) {
+		const block = this.wrapper?.closest?.(".ce-block");
+		if (!block || !document.querySelector(".layout-main-section")) {
+			return;
+		}
+		return original.apply(this, args);
+	};
+	proto.__posaResizeGuarded = true;
+};
+
 frappe.pages["posapp"].on_page_load = async function (wrapper) {
+	guardWorkspaceShortcutResize();
 	const page = frappe.ui.make_app_page({
 		parent: wrapper,
 		title: "POS Awesome",
