@@ -351,6 +351,17 @@ def _payment_rows_from_correction(original_doc, correction):
     ]
 
 
+def _validate_amended_customer(customer):
+    # ERPNext's set_pos_fields unpacks frappe.get_value("Customer", ...) and
+    # crashes with "cannot unpack non-iterable NoneType object" when the
+    # customer does not exist, so reject unknown customers up front.
+    customer = (customer or "").strip() if isinstance(customer, str) else customer
+    if not customer:
+        frappe.throw(_("Customer is required."))
+    if not frappe.db.exists("Customer", customer):
+        frappe.throw(_("Customer {0} was not found.").format(frappe.bold(customer)))
+
+
 def build_submitted_invoice_amendment_payload(original_doc, correction_data=None, client_request_id=None):
     correction = _loads(correction_data, {})
     amended_doc = frappe.copy_doc(original_doc)
@@ -371,6 +382,8 @@ def build_submitted_invoice_amendment_payload(original_doc, correction_data=None
     for fieldname in TOP_LEVEL_EDITABLE_FIELDS:
         if fieldname in correction:
             amended[fieldname] = correction.get(fieldname)
+
+    _validate_amended_customer(amended.get("customer"))
 
     amended["items"] = _item_rows_from_correction(original_doc, correction)
     amended["payments"] = _payment_rows_from_correction(original_doc, correction)
